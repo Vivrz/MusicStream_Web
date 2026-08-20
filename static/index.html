@@ -324,6 +324,8 @@ const dial = document.getElementById('dial');
 const dialBtn = document.getElementById('dialBtn');
 const npStatus = document.getElementById('npStatus');
 const npTitle = document.getElementById('npTitle');
+const eq = document.getElementById('eq');
+const npNow = document.getElementById('npNow');
 const playForm = document.getElementById('playForm');
 const songInput = document.getElementById('songInput');
 const playBtn = document.getElementById('playBtn');
@@ -340,24 +342,32 @@ function setStatus(status, title, errorMsg, query){
     npTitle.classList.add('placeholder');
     dial.classList.remove('spinning');
     dialBtn.disabled = true;
+    eq.classList.remove('playing');
+    npNow.textContent = 'not playing';
   } else if(status === 'downloading'){
     npStatus.textContent = 'Fetching';
     npTitle.textContent = query || '…';
     npTitle.classList.remove('placeholder');
     dial.classList.add('spinning');
     dialBtn.disabled = true;
+    eq.classList.remove('playing');
+    npNow.textContent = 'fetching…';
   } else if(status === 'ready'){
     npStatus.textContent = 'Ready';
     npTitle.textContent = title || query || 'Untitled';
     npTitle.classList.remove('placeholder');
     dial.classList.remove('spinning');
     dialBtn.disabled = false;
+    eq.classList.add('playing');
+    npNow.textContent = 'now playing';
   } else if(status === 'error'){
     npStatus.textContent = 'Couldn\u2019t fetch that';
     npTitle.textContent = errorMsg || 'Unknown error';
     npTitle.classList.remove('placeholder');
     dial.classList.remove('spinning');
     dialBtn.disabled = true;
+    eq.classList.remove('playing');
+    npNow.textContent = 'not playing';
   }
 }
 
@@ -412,6 +422,10 @@ playForm.addEventListener('submit', async (e)=>{
 dialBtn.addEventListener('click', ()=>{
   if(player.src) player.play().catch(()=>{});
 });
+
+player.addEventListener('play', ()=>{ eq.classList.add('playing'); npNow.textContent = 'now playing'; });
+player.addEventListener('pause', ()=>{ eq.classList.remove('playing'); npNow.textContent = 'paused'; });
+player.addEventListener('ended', ()=>{ eq.classList.remove('playing'); npNow.textContent = 'ended'; });
 
 setStatus('idle');
 </script>
