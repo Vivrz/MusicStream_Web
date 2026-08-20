@@ -10,26 +10,38 @@
   :root{
     --ink:#EDE6DC;
     --ink-dim:#9C948A;
-    --bg:#151312;
-    --bg-raised:#1D1A18;
-    --amber:#C98A3B;
+    --bg:#12100F;
+    --bg-raised:#1B1816;
+    --amber:#D99A45;
     --amber-dim:#8A6230;
     --teal:#4C7A73;
-    --red:#B4432F;
+    --red:#E0614A;
     --line:#2C2824;
+    --glow-amber:rgba(217,154,69,0.28);
   }
 
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
+
   body{
-    background:var(--bg);
-    color:var(--ink);
-    font-family:'Inter',sans-serif;
     min-height:100vh;
     display:flex;
     align-items:flex-start;
     justify-content:center;
-    padding:56px 20px;
+    padding:64px 20px 48px;
+    font-family:'Inter',sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(217,154,69,0.07), transparent 60%),
+      radial-gradient(800px 600px at 110% 110%, rgba(76,122,115,0.06), transparent 55%),
+      var(--bg);
+  }
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    background-image:radial-gradient(rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size:26px 26px;
+    pointer-events:none;
   }
   @media (prefers-reduced-motion: reduce){
     *{animation-duration:0.01ms !important; transition-duration:0.01ms !important;}
@@ -37,30 +49,38 @@
 
   .wrap{ width:100%; max-width:560px; }
 
-  header{ margin-bottom:40px; }
+  header{ margin-bottom:44px; }
   .eyebrow{
     font-family:'JetBrains Mono',monospace;
     font-size:12px;
     letter-spacing:0.12em;
     text-transform:uppercase;
     color:var(--amber);
-    margin-bottom:10px;
+    margin-bottom:12px;
   }
   h1{
     font-family:'Fraunces',serif;
     font-weight:600;
-    font-size:40px;
-    margin:0 0 8px 0;
-    letter-spacing:-0.01em;
+    font-size:46px;
+    line-height:1.05;
+    margin:0 0 12px 0;
+    letter-spacing:-0.015em;
+    background:linear-gradient(180deg, #FFFFFF 0%, var(--ink) 55%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
   }
-  .sub{ color:var(--ink-dim); font-size:14.5px; line-height:1.5; max-width:44ch; }
+  .sub{ color:var(--ink-dim); font-size:14.5px; line-height:1.6; max-width:44ch; }
 
   .panel{
-    background:var(--bg-raised);
+    position:relative;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0) 40%), var(--bg-raised);
     border:1px solid var(--line);
-    border-radius:14px;
-    padding:28px;
-    margin-bottom:20px;
+    border-radius:18px;
+    padding:32px;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 24px 48px -24px rgba(0,0,0,0.6);
   }
   .panel h2{
     font-family:'JetBrains Mono',monospace;
@@ -68,7 +88,7 @@
     text-transform:uppercase;
     letter-spacing:0.1em;
     color:var(--ink-dim);
-    margin:0 0 20px 0;
+    margin:0 0 24px 0;
     display:flex;
     align-items:center;
     gap:8px;
@@ -77,18 +97,19 @@
     width:6px;height:6px;border-radius:50%;
     background:var(--teal);
     display:inline-block;
+    box-shadow:0 0 8px rgba(76,122,115,0.8);
   }
 
   /* --- Dial / play control, the signature element --- */
   .dial-row{
     display:flex;
     align-items:center;
-    gap:24px;
-    margin-bottom:22px;
+    gap:28px;
+    margin-bottom:26px;
   }
   .dial{
     position:relative;
-    width:84px; height:84px;
+    width:88px; height:88px;
     flex:none;
   }
   .dial svg{ width:100%; height:100%; transform:rotate(-90deg); }
@@ -98,6 +119,7 @@
     stroke-linecap:round;
     stroke-dasharray:226;
     stroke-dashoffset:226;
+    filter:drop-shadow(0 0 6px var(--glow-amber));
     transition:stroke-dashoffset 0.3s ease;
   }
   .dial.spinning circle.progress{
@@ -114,8 +136,14 @@
     cursor:pointer;
     display:flex; align-items:center; justify-content:center;
     color:var(--ink);
+    transition:transform 0.15s ease;
   }
-  .dial-btn svg.icon{ width:22px; height:22px; }
+  .dial-btn svg.icon{ width:24px; height:24px; }
+  .dial-btn:not(:disabled):hover{
+    transform:scale(1.12);
+    color:var(--amber);
+  }
+  .dial-btn:not(:disabled):active{ transform:scale(0.95); }
   .dial-btn:disabled{ cursor:default; opacity:0.5; }
 
   .now-playing{ flex:1; min-width:0; }
@@ -131,7 +159,7 @@
   .np-status.error{ color:var(--red); }
   .np-title{
     font-family:'Fraunces',serif;
-    font-size:19px;
+    font-size:20px;
     font-weight:500;
     white-space:nowrap;
     overflow:hidden;
@@ -142,75 +170,68 @@
   form{ display:flex; gap:10px; }
   input[type=text]{
     flex:1;
-    background:var(--bg);
+    min-width:0;
+    background:rgba(0,0,0,0.35);
     border:1px solid var(--line);
-    border-radius:8px;
-    padding:12px 14px;
+    border-radius:10px;
+    padding:13px 15px;
     color:var(--ink);
     font-family:'Inter',sans-serif;
     font-size:14.5px;
     outline:none;
-    transition:border-color 0.15s ease;
+    transition:border-color 0.15s ease, box-shadow 0.15s ease;
   }
-  input[type=text]:focus{ border-color:var(--amber); }
   input[type=text]::placeholder{ color:var(--ink-dim); }
+  input[type=text]:hover{ border-color:#3A342E; }
+  input[type=text]:focus{
+    border-color:var(--amber);
+    box-shadow:0 0 0 3px var(--glow-amber);
+  }
 
   button.action{
-    background:var(--amber);
+    background:linear-gradient(180deg, #E5A95C, var(--amber));
     color:#1B1611;
     border:none;
-    border-radius:8px;
-    padding:12px 20px;
+    border-radius:10px;
+    padding:13px 22px;
     font-family:'Inter',sans-serif;
     font-weight:600;
     font-size:14.5px;
     cursor:pointer;
-    transition:background 0.15s ease;
+    box-shadow:0 8px 20px -8px var(--glow-amber);
+    transition:transform 0.12s ease, filter 0.12s ease;
   }
-  button.action:hover{ background:#DDA057; }
+  button.action:hover{ filter:brightness(1.08); }
+  button.action:not(:disabled):active{ transform:translateY(1px); }
   button.action:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
-  button.action:disabled{ background:var(--amber-dim); cursor:default; }
+  button.action:disabled{
+    background:var(--amber-dim);
+    box-shadow:none;
+    cursor:default;
+    opacity:0.7;
+  }
 
-  audio{ width:100%; margin-top:18px; }
+  audio{
+    width:100%;
+    margin-top:22px;
+  }
   audio:not([src]){ display:none; }
-
-  /* --- Channel watch panel --- */
-  .channel-form{ display:flex; gap:10px; margin-bottom:16px; }
-  button.action.teal{ background:var(--teal); color:#0F1D1B; }
-  button.action.teal:hover{ background:#5E9089; }
-  button.action.teal:disabled{ background:#33524D; }
-
-  .log{
-    font-family:'JetBrains Mono',monospace;
-    font-size:13px;
-    border-top:1px solid var(--line);
-    padding-top:14px;
-  }
-  .log-line{
-    display:flex; align-items:baseline; gap:10px;
-    color:var(--ink-dim);
-    line-height:1.7;
-  }
-  .log-line .badge{
-    font-size:10px;
-    padding:2px 6px;
-    border-radius:4px;
-    background:var(--teal);
-    color:#0F1D1B;
-    text-transform:uppercase;
-    letter-spacing:0.05em;
-    flex:none;
-  }
-  .log-line a{ color:var(--ink); text-decoration:none; border-bottom:1px dotted var(--ink-dim); }
-  .log-line a:hover{ border-bottom-color:var(--ink); }
-  .log-empty{ color:var(--ink-dim); font-style:italic; }
 
   footer{
     text-align:center;
     color:var(--ink-dim);
     font-family:'JetBrains Mono',monospace;
     font-size:11.5px;
-    margin-top:8px;
+    margin-top:24px;
+  }
+
+  @media (max-width:480px){
+    body{ padding:40px 14px 32px; }
+    h1{ font-size:38px; }
+    .panel{ padding:24px; }
+    .dial-row{ gap:20px; }
+    form{ flex-direction:column; }
+    button.action{ width:100%; }
   }
 </style>
 </head>
@@ -220,7 +241,7 @@
   <header>
     <div class="eyebrow">Self-hosted · on this Tailnet only</div>
     <h1>Dial</h1>
-    <div class="sub">Type a song, it plays. Watch a channel, it tells you when something new lands.</div>
+    <div class="sub">Type a song, it plays.</div>
   </header>
 
   <section class="panel">
@@ -248,19 +269,6 @@
     </form>
 
     <audio id="player" controls preload="none"></audio>
-  </section>
-
-  <section class="panel">
-    <h2><span class="dot" style="background:var(--teal)"></span>Channel watch</h2>
-
-    <form class="channel-form" id="channelForm">
-      <input type="text" id="channelInput" placeholder="Channel ID (starts with UC…)" autocomplete="off">
-      <button class="action teal" type="submit" id="channelBtn">Check now</button>
-    </form>
-
-    <div class="log" id="channelLog">
-      <div class="log-empty">No checks run yet this session.</div>
-    </div>
   </section>
 
   <footer>served from your Linux box over Tailscale — nothing leaves the tailnet</footer>
@@ -359,49 +367,6 @@ playForm.addEventListener('submit', async (e)=>{
 
 dialBtn.addEventListener('click', ()=>{
   if(player.src) player.play().catch(()=>{});
-});
-
-// --- Channel watch ---
-const channelForm = document.getElementById('channelForm');
-const channelInput = document.getElementById('channelInput');
-const channelBtn = document.getElementById('channelBtn');
-const channelLog = document.getElementById('channelLog');
-
-function addLogLine({title, link, is_new, first_check}, error){
-  if(channelLog.querySelector('.log-empty')) channelLog.innerHTML = '';
-  const line = document.createElement('div');
-  line.className = 'log-line';
-  if(error){
-    line.innerHTML = `<span>${new Date().toLocaleTimeString()} — error: ${error}</span>`;
-  } else {
-    const badge = is_new ? '<span class="badge">new</span>' : (first_check ? '<span class="badge" style="background:var(--amber-dim);color:var(--ink)">latest</span>' : '');
-    line.innerHTML = `${badge}<span><a href="${link}" target="_blank" rel="noopener">${title}</a></span>`;
-  }
-  channelLog.prepend(line);
-}
-
-channelForm.addEventListener('submit', async (e)=>{
-  e.preventDefault();
-  const channelId = channelInput.value.trim();
-  if(!channelId) return;
-  channelBtn.disabled = true;
-  try{
-    const res = await fetch('/api/channel/check', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({channel_id: channelId})
-    });
-    const data = await res.json();
-    if(!res.ok){
-      addLogLine(null, data.error || 'Request failed');
-    } else {
-      addLogLine(data, null);
-    }
-  }catch(err){
-    addLogLine(null, 'Could not reach the server');
-  }finally{
-    channelBtn.disabled = false;
-  }
 });
 
 setStatus('idle');

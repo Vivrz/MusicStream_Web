@@ -5,17 +5,12 @@ Replaces the SSH + Termius + VLC workflow with a single browser page:
 type a song name, it downloads via yt-dlp into ~/stream/now.mp3 (same
 file your musicstream.service already serves) and plays it inline.
 
-Also exposes an on-demand channel-upload check using the same RSS
-approach as ~/bin/check_channel, so you can check from the UI instead
-of only via cron/ntfy.
-
 Run directly for testing:
     python3 app.py
 Or install as a systemd service — see SETUP.md.
 """
 
 import os
-import re
 import threading
 import subprocess
 from flask import Flask, request, jsonify, send_from_directory
@@ -28,9 +23,6 @@ NOW_FILE = os.path.join(STREAM_DIR, "now.mp3")
 
 STATE_LOCK = threading.Lock()
 STATE = {"status": "idle", "query": None, "title": None, "error": None}
-
-CHANNEL_LOCK = threading.Lock()
-CHANNEL_LAST_SEEN = {}  # channel_id -> last video link seen this server run
 
 
 def _set_state(**kwargs):
@@ -112,53 +104,6 @@ def stream_now():
     resp = send_from_directory(STREAM_DIR, "now.mp3", conditional=True)
     resp.headers["Cache-Control"] = "no-store"
     return resp
-
-
-ENTRY_RE = re.compile(
-    r"<entry>.*?<title>(?P<title>.*?)</title>.*?"
-    r"<link rel=\"alternate\" href=\"(?P<link>.*?)\"\s*/>",
-    re.S,
-)
-
-
-@app.route("/api/channel/check", methods=["POST"])
-def channel_check():
-    import urllib.request
-    import urllib.error
-
-    data = request.get_json(force=True, silent=True) or {}
-    channel_id = (data.get("channel_id") or "").strip()
-    if not channel_id:
-        return jsonify({"error": "Channel ID is required"}), 400
-
-    url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=15) as r:
-            body = r.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        return jsonify({"error": f"Feed request failed ({e.code})"}), 502
-    except Exception as e:
-        return jsonify({"error": str(e)}), 502
-
-    match = ENTRY_RE.search(body)
-    if not match:
-        return jsonify({"error": "Could not find any videos for that channel ID"}), 404
-
-    latest_title = match.group("title").strip()
-    latest_link = match.group("link").strip()
-
-    with CHANNEL_LOCK:
-        prev = CHANNEL_LAST_SEEN.get(channel_id)
-        is_new = prev is not None and prev != latest_link
-        CHANNEL_LAST_SEEN[channel_id] = latest_link
-
-    return jsonify({
-        "title": latest_title,
-        "link": latest_link,
-        "is_new": is_new,
-        "first_check": prev is None,
-    })
 
 
 @app.route("/")
