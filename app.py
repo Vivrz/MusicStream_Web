@@ -18,9 +18,9 @@ from flask import Flask, request, jsonify, send_from_directory
 app = Flask(__name__, static_folder="static", static_url_path="")
 
 STREAM_DIR = os.path.expanduser("~/stream")
-NOW_FILE_BASENAME = "now"  # yt-dlp writes now.mp3 after -x --audio-format mp3
 NOW_FILE = os.path.join(STREAM_DIR, "now.mp3")
 NOW_ART = os.path.join(STREAM_DIR, "now.jpg")
+NOW_VIDEO = os.path.join(STREAM_DIR, "now.mp4")
 
 STATE_LOCK = threading.Lock()
 STATE = {"status": "idle", "query": None, "title": None, "error": None}
@@ -35,18 +35,17 @@ def _download_song(query: str):
     _set_state(status="downloading", query=query, error=None, title=None)
     try:
         os.makedirs(STREAM_DIR, exist_ok=True)
-        if os.path.exists(NOW_FILE):
-            os.remove(NOW_FILE)
-        if os.path.exists(NOW_ART):
-            os.remove(NOW_ART)
+        for f in (NOW_FILE, NOW_ART, NOW_VIDEO):
+            if os.path.exists(f):
+                os.remove(f)
 
         cmd = [
             "yt-dlp",
-            "-f", "bestaudio",
+            "-f", "bestvideo[height<=360]+bestaudio/best[height<=360]",
             f"ytsearch1:{query}",
-            "-x", "--audio-format", "mp3",
+            "--merge-output-format", "mp4",
             "--force-overwrites",
-            "-o", os.path.join(STREAM_DIR, f"{NOW_FILE_BASENAME}.%(ext)s"),
+            "-o", os.path.join(STREAM_DIR, "now.%(ext)s"),
             "--print", "title",
             "--no-simulate",
             "--no-playlist",
@@ -65,15 +64,27 @@ def _download_song(query: str):
             print(f"[dial] returncode: {result.returncode}", flush=True)
             print(f"[dial] stdout:\n{result.stdout}", flush=True)
             print(f"[dial] stderr:\n{result.stderr}", flush=True)
-            print(f"[dial] file exists after run: {os.path.exists(NOW_FILE)}", flush=True)
+            print(f"[dial] file exists after run: {os.path.exists(NOW_VIDEO)}", flush=True)
 
-            if result.returncode == 0 and os.path.exists(NOW_FILE):
+            if result.returncode == 0 and os.path.exists(NOW_VIDEO):
                 break
             print(f"[dial] attempt {attempt} failed, retrying...", flush=True)
 
-        if result.returncode != 0 or not os.path.exists(NOW_FILE):
+        if result.returncode != 0 or not os.path.exists(NOW_VIDEO):
             err = (result.stderr or "").strip().splitlines()
-            raise RuntimeError(err[-1] if err else "yt-dlp failed with no error output after 3 attempts")
+            raise RuntimeError(err[-1] if err else "yt-dlp failed with no error output after 5 attempts")
+
+        extract = subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", NOW_VIDEO,
+                "-vn", "-acodec", "libmp3lame", "-q:a", "5",
+                NOW_FILE,
+            ],
+            capture_output=True, text=True, timeout=180,
+        )
+        if extract.returncode != 0 or not os.path.exists(NOW_FILE):
+            raise RuntimeError("ffmpeg audio extraction failed: " + (extract.stderr or "").strip()[-300:])
 
         title_lines = [l for l in (result.stdout or "").strip().splitlines() if l.strip()]
         title = title_lines[-1] if title_lines else query
@@ -116,6 +127,15 @@ def stream_art():
     if not os.path.exists(NOW_ART):
         return jsonify({"error": "No artwork yet"}), 404
     resp = send_from_directory(STREAM_DIR, "now.jpg", conditional=True)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/stream/now.mp4")
+def stream_video():
+    if not os.path.exists(NOW_VIDEO):
+        return jsonify({"error": "No video yet"}), 404
+    resp = send_from_directory(STREAM_DIR, "now.mp4", conditional=True)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
