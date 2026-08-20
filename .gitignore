@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 *:Zone.Identifier
+history.json
+history.db

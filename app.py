@@ -10,9 +10,11 @@ Run directly for testing:
 Or install as a systemd service — see SETUP.md.
 """
 
+import json
 import os
 import threading
 import subprocess
+from datetime import datetime, timezone
 from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__, static_folder="static", static_url_path="")
@@ -22,6 +24,9 @@ NOW_FILE = os.path.join(STREAM_DIR, "now.mp3")
 NOW_ART = os.path.join(STREAM_DIR, "now.jpg")
 NOW_VIDEO = os.path.join(STREAM_DIR, "now.mp4")
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+HISTORY_FILE = os.path.join(BASE_DIR, "history.json")
+
 STATE_LOCK = threading.Lock()
 STATE = {"status": "idle", "query": None, "title": None, "error": None}
 
@@ -29,6 +34,22 @@ STATE = {"status": "idle", "query": None, "title": None, "error": None}
 def _set_state(**kwargs):
     with STATE_LOCK:
         STATE.update(kwargs)
+
+
+def _record_play(query: str, title: str):
+    entry = {
+        "query": query,
+        "title": title,
+        "played_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            plays = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        plays = []
+    plays.append(entry)
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(plays, f, indent=2)
 
 
 def _download_song(query: str):
@@ -89,6 +110,7 @@ def _download_song(query: str):
         title_lines = [l for l in (result.stdout or "").strip().splitlines() if l.strip()]
         title = title_lines[-1] if title_lines else query
 
+        _record_play(query, title)
         _set_state(status="ready", title=title, error=None)
     except subprocess.TimeoutExpired:
         _set_state(status="error", error="Download timed out after 180s")
