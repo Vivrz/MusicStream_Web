@@ -12,6 +12,8 @@ Or install as a systemd service — see SETUP.md.
 
 import json
 import os
+import re
+import shutil
 import threading
 import subprocess
 from datetime import datetime, timezone
@@ -26,6 +28,21 @@ NOW_VIDEO = os.path.join(STREAM_DIR, "now.mp4")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HISTORY_FILE = os.path.join(BASE_DIR, "history.json")
+
+YTDLP = os.environ.get("YTDLP_PATH") or shutil.which("yt-dlp") or "/home/vivrz/.local/bin/yt-dlp"
+
+HISTORY_MAX = 6
+
+TITLE_CLEAN_RE = re.compile(
+    r"\s*[\(\[（【][^)\]）】]*(?:official|video|audio|lyrics?|remaster(?:ed)?|\b4k\b|\bhd\b|music\s+video)[^)\]）】]*[\)\]）】]",
+    re.IGNORECASE,
+)
+
+
+def _clean_title(raw: str) -> str:
+    title = TITLE_CLEAN_RE.sub("", raw)
+    title = re.sub(r"\s{2,}", " ", title).strip().strip(" -|—")
+    return title or raw
 
 STATE_LOCK = threading.Lock()
 STATE = {"status": "idle", "query": None, "title": None, "error": None}
@@ -48,6 +65,7 @@ def _record_play(query: str, title: str):
     except (FileNotFoundError, json.JSONDecodeError):
         plays = []
     plays.append(entry)
+    plays = plays[-HISTORY_MAX:]
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(plays, f, indent=2)
 
@@ -61,7 +79,7 @@ def _download_song(query: str):
                 os.remove(f)
 
         cmd = [
-            "yt-dlp",
+            YTDLP,
             "-f", "bestvideo[height<=360]+bestaudio/best[height<=360]",
             f"ytsearch1:{query}",
             "--merge-output-format", "mp4",
@@ -110,7 +128,7 @@ def _download_song(query: str):
         title_lines = [l for l in (result.stdout or "").strip().splitlines() if l.strip()]
         title = title_lines[-1] if title_lines else query
 
-        _record_play(query, title)
+        _record_play(query, _clean_title(title))
         _set_state(status="ready", title=title, error=None)
     except subprocess.TimeoutExpired:
         _set_state(status="error", error="Download timed out after 180s")
