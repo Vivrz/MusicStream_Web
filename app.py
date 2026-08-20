@@ -53,6 +53,7 @@ def _download_song(query: str):
             "--force-overwrites",
             "-o", os.path.join(STREAM_DIR, f"{NOW_FILE_BASENAME}.%(ext)s"),
             "--print", "title",
+            "--no-simulate",
             "--no-playlist",
             "-v",
         ]
