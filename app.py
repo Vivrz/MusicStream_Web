@@ -20,6 +20,7 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 STREAM_DIR = os.path.expanduser("~/stream")
 NOW_FILE_BASENAME = "now"  # yt-dlp writes now.mp3 after -x --audio-format mp3
 NOW_FILE = os.path.join(STREAM_DIR, "now.mp3")
+NOW_ART = os.path.join(STREAM_DIR, "now.jpg")
 
 STATE_LOCK = threading.Lock()
 STATE = {"status": "idle", "query": None, "title": None, "error": None}
@@ -36,6 +37,8 @@ def _download_song(query: str):
         os.makedirs(STREAM_DIR, exist_ok=True)
         if os.path.exists(NOW_FILE):
             os.remove(NOW_FILE)
+        if os.path.exists(NOW_ART):
+            os.remove(NOW_ART)
 
         cmd = [
             "yt-dlp",
@@ -47,6 +50,8 @@ def _download_song(query: str):
             "--print", "title",
             "--no-simulate",
             "--no-playlist",
+            "--write-thumbnail",
+            "--convert-thumbnails", "jpg",
             "-v",
         ]
 
@@ -102,6 +107,15 @@ def stream_now():
     if not os.path.exists(NOW_FILE):
         return jsonify({"error": "No track downloaded yet"}), 404
     resp = send_from_directory(STREAM_DIR, "now.mp3", conditional=True)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/stream/now.jpg")
+def stream_art():
+    if not os.path.exists(NOW_ART):
+        return jsonify({"error": "No artwork yet"}), 404
+    resp = send_from_directory(STREAM_DIR, "now.jpg", conditional=True)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
