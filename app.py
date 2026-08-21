@@ -53,12 +53,14 @@ def _set_state(**kwargs):
         STATE.update(kwargs)
 
 
-def _record_play(query: str, title: str):
+def _record_play(query: str, title: str, video_id: str | None = None):
     entry = {
         "query": query,
         "title": title,
         "played_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    if video_id:
+        entry["video_id"] = video_id
     try:
         with open(HISTORY_FILE, "r", encoding="utf-8") as f:
             plays = json.load(f)
@@ -70,7 +72,7 @@ def _record_play(query: str, title: str):
         json.dump(plays, f, indent=2)
 
 
-def _download_song(query: str):
+def _download_song(query: str, video_id: str | None = None):
     _set_state(status="downloading", query=query, error=None, title=None)
     try:
         os.makedirs(STREAM_DIR, exist_ok=True)
@@ -78,13 +80,18 @@ def _download_song(query: str):
             if os.path.exists(f):
                 os.remove(f)
 
+        source = (
+            f"https://www.youtube.com/watch?v={video_id}"
+            if video_id else f"ytsearch1:{query}"
+        )
         cmd = [
             YTDLP,
             "-f", "bestvideo[height<=360]+bestaudio/best[height<=360]",
-            f"ytsearch1:{query}",
+            source,
             "--merge-output-format", "mp4",
             "--force-overwrites",
             "-o", os.path.join(STREAM_DIR, "now.%(ext)s"),
+            "--print", "id",
             "--print", "title",
             "--no-simulate",
             "--no-playlist",
@@ -127,8 +134,12 @@ def _download_song(query: str):
 
         title_lines = [l for l in (result.stdout or "").strip().splitlines() if l.strip()]
         title = title_lines[-1] if title_lines else query
+        dl_id = next(
+            (l for l in title_lines if re.fullmatch(r"[A-Za-z0-9_-]{11}", l.strip())),
+            video_id,
+        )
 
-        _record_play(query, _clean_title(title))
+        _record_play(query, _clean_title(title), dl_id)
         _set_state(status="ready", title=title, error=None)
     except subprocess.TimeoutExpired:
         _set_state(status="error", error="Download timed out after 180s")
