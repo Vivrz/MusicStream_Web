@@ -300,7 +300,7 @@
 </style>
 </head>
 <body>
-<video class="bg-video" id="bgVideo" autoplay loop muted playsinline></video>
+<video class="bg-video" id="bgVideo" loop muted playsinline></video>
 <div class="bg-shade"></div>
 <div class="wrap">
 
@@ -365,6 +365,17 @@ const player = document.getElementById('player');
 let pollTimer = null;
 let lastReadyQuery = null;
 
+function syncBgVideo(){
+  if(!bgVideo.src || !isFinite(bgVideo.duration) || !player.duration) return;
+  const target = player.currentTime % bgVideo.duration;
+  if(Math.abs(bgVideo.currentTime - target) > 0.6){
+    try{ bgVideo.currentTime = target; }catch(e){}
+  }
+}
+
+player.addEventListener('timeupdate', syncBgVideo);
+player.addEventListener('seeked', syncBgVideo);
+
 function setStatus(status, title, errorMsg, query){
   npStatus.className = 'np-status ' + (status === 'error' ? 'error' : status === 'idle' ? 'idle' : '');
   if(status === 'idle'){
@@ -401,7 +412,6 @@ function setStatus(status, title, errorMsg, query){
     cover.onerror = ()=>{ cover.classList.add('hidden'); };
     bgVideo.src = '/stream/now.mp4?t=' + Date.now();
     bgVideo.classList.add('visible');
-    bgVideo.play().catch(()=>{});
   } else if(status === 'error'){
     npStatus.textContent = 'Couldn\u2019t fetch that';
     npTitle.textContent = errorMsg || 'Unknown error';
@@ -465,9 +475,26 @@ dialBtn.addEventListener('click', ()=>{
   if(player.src) player.play().catch(()=>{});
 });
 
-player.addEventListener('play', ()=>{ eq.classList.add('playing'); npNow.textContent = 'now playing'; });
-player.addEventListener('pause', ()=>{ eq.classList.remove('playing'); npNow.textContent = 'paused'; });
-player.addEventListener('ended', ()=>{ eq.classList.remove('playing'); npNow.textContent = 'ended'; });
+player.addEventListener('play', ()=>{
+  eq.classList.add('playing');
+  npNow.textContent = 'now playing';
+  if(bgVideo.src){
+    bgVideo.playbackRate = player.playbackRate;
+    syncBgVideo();
+    bgVideo.play().catch(()=>{});
+  }
+});
+player.addEventListener('pause', ()=>{
+  eq.classList.remove('playing');
+  npNow.textContent = 'paused';
+  bgVideo.pause();
+});
+player.addEventListener('ended', ()=>{
+  eq.classList.remove('playing');
+  npNow.textContent = 'ended';
+  bgVideo.pause();
+});
+player.addEventListener('ratechange', ()=>{ bgVideo.playbackRate = player.playbackRate; });
 
 setStatus('idle');
 </script>
