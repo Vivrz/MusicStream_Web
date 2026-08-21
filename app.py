@@ -12,6 +12,7 @@ Or install as a systemd service — see SETUP.md.
 
 import json
 import os
+import random
 import re
 import shutil
 import threading
@@ -145,6 +146,92 @@ def _download_song(query: str, video_id: str | None = None):
         _set_state(status="error", error="Download timed out after 180s")
     except Exception as e:
         _set_state(status="error", error=str(e))
+
+
+def _read_history():
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def _resolve_video_id(query: str) -> str | None:
+    """Find a video id for an old history entry that has none."""
+    try:
+        out = subprocess.run(
+            [YTDLP, "--skip-download", "--no-warnings", "--print", "id", f"ytsearch1:{query}"],
+            capture_output=True, text=True, timeout=60,
+        )
+        for line in (out.stdout or "").splitlines():
+            line = line.strip()
+            if re.fullmatch(r"[A-Za-z0-9_-]{11}", line):
+                return line
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_mix(seed_id: str):
+    """Fetch YouTube's radio mix for a seed video — its 'similar songs'."""
+    url = f"https://www.youtube.com/watch?v={seed_id}&list=RD{seed_id}"
+    cmd = [
+        YTDLP,
+        "--flat-playlist",
+        "--no-warnings",
+        "-I", "1:31",
+        "--print", "%(id)s\t%(title)s",
+        url,
+    ]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr or "").strip().splitlines()[-1] if (out.stderr or "").strip() else "yt-dlp failed")
+    songs, seen = [], set()
+    for line in (out.stdout or "").splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9_-]{11}", parts[0]):
+            continue
+        vid, title = parts[0], parts[1].strip()
+        if vid in seen or not title:
+            continue
+        seen.add(vid)
+        songs.append({"video_id": vid, "title": title})
+    return songs
+
+
+@app.route("/api/next", methods=["POST"])
+def next_song():
+    plays = _read_history()
+    if not plays:
+        return jsonify({"error": "Play something first — I need a song to base the next one on"}), 400
+
+    seed = next((e for e in reversed(plays) if e.get("video_id")), None)
+    if seed is None:
+        seed_id = _resolve_video_id(plays[-1]["query"])
+        seed_title = plays[-1].get("title") or plays[-1]["query"]
+    else:
+        seed_id = seed["video_id"]
+        seed_title = seed.get("title") or seed["query"]
+    if not seed_id:
+        return jsonify({"error": "Couldn't find the last played song on YouTube"}), 502
+
+    try:
+        mix = _fetch_mix(seed_id)
+    except Exception as e:
+        return jsonify({"error": f"Could not fetch similar songs: {e}"}), 502
+    if not mix:
+        return jsonify({"error": "No similar songs found for the last track"}), 502
+
+    played_titles = {(e.get("title") or "").lower() for e in plays}
+    candidates = [
+        s for s in mix
+        if s["video_id"] != seed_id and s["title"].lower() not in played_titles
+    ]
+    pool = candidates[:25] or mix[1:25] or mix
+    pick = random.choice(pool)
+
+    threading.Thread(target=_download_song, args=(pick["title"], pick["video_id"]), daemon=True).start()
+    return jsonify({"status": "downloading", "title": pick["title"], "based_on": seed_title})
 
 
 @app.route("/api/play", methods=["POST"])
