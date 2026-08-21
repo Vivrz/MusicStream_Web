@@ -6,7 +6,8 @@ A self-hosted web UI around your existing `yt-dlp` + `ffmpeg` setup. Type a song
 
 ## Features
 
-- **Type a song, it plays** — searches YouTube, downloads via `yt-dlp`, extracts MP3 audio with ffmpeg, and autoplays in the page.
+- **Type a song, it plays** — searches YouTube, downloads via `yt-dlp`, extracts MP3 with ffmpeg, and autoplays in the page.
+- **Autoplay similar** — when a track ends, the jukebox queues a similar song using YouTube's own radio mix for the last played video (no account linking needed). Toggle it on the page.
 - **Cover art & ambient video** — the video thumbnail becomes the cover art, and the downloaded video plays muted as a dimmed fullscreen backdrop, kept in sync with playback.
 - **Live status dial** — the signature ring animates while fetching, then flips to a play button when the track is ready.
 - **Play history** — recent plays are logged to `history.json`.
@@ -50,6 +51,7 @@ The jukebox is also reachable from anywhere at **[https://dial.vivrz.me](https:/
 - `app.py` runs a small Flask server with these endpoints:
   - `POST /api/play` — kicks off a background `yt-dlp` download for a search query (low-res video ≤360p + thumbnail, retried up to 5×), then ffmpeg extracts the MP3.
   - `GET /api/status` — the UI polls this to track download progress.
+  - `POST /api/next` — fetches YouTube's radio mix for the last played video, picks a similar track, and starts downloading it.
   - `GET /stream/now.mp3` — streams the extracted audio with conditional requests.
   - `GET /stream/now.jpg` — the video thumbnail, used as cover art.
   - `GET /stream/now.mp4` — the downloaded video, used as the ambient backdrop.
@@ -61,6 +63,7 @@ The jukebox is also reachable from anywhere at **[https://dial.vivrz.me](https:/
 | ------ | ------------------- | ------------------------------------------------------ |
 | POST   | `/api/play`         | `{"song": "Fleetwood Mac — Dreams"}` starts a download |
 | GET    | `/api/status`       | `{"status": "idle\|downloading\|ready\|error", ...}`   |
+| POST   | `/api/next`         | `{"status": "downloading", "title": …, "based_on": …}` |
 | GET    | `/stream/now.mp3`   | Streams the current track's audio (404 if none)        |
 | GET    | `/stream/now.jpg`   | Current track's thumbnail / cover art                  |
 | GET    | `/stream/now.mp4`   | Current track's video (ambient backdrop)               |

@@ -281,6 +281,51 @@
   }
   audio:not([src]){ display:none; }
 
+  .auto-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-top:16px;
+    cursor:pointer;
+    user-select:none;
+    width:max-content;
+  }
+  .auto-row input{ position:absolute; opacity:0; pointer-events:none; }
+  .auto-track{
+    width:34px; height:19px; flex:none;
+    border-radius:999px;
+    background:rgba(0,0,0,0.35);
+    border:1px solid var(--line);
+    position:relative;
+    transition:background 0.2s ease, border-color 0.2s ease;
+  }
+  .auto-knob{
+    position:absolute; top:2px; left:2px;
+    width:13px; height:13px;
+    border-radius:50%;
+    background:var(--ink-dim);
+    transition:transform 0.2s ease, background 0.2s ease;
+  }
+  .auto-row input:checked + .auto-track{
+    background:var(--glow-amber);
+    border-color:var(--amber-dim);
+  }
+  .auto-row input:checked + .auto-track .auto-knob{
+    transform:translateX(15px);
+    background:var(--amber);
+  }
+  .auto-row input:focus-visible + .auto-track{
+    outline:2px solid var(--ink); outline-offset:2px;
+  }
+  .auto-label{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:0.05em;
+    color:var(--ink-dim);
+    transition:color 0.2s ease;
+  }
+  .auto-row input:checked ~ .auto-label{ color:var(--amber); }
+
   footer{
     text-align:center;
     color:var(--ink-dim);
@@ -341,6 +386,12 @@
       <button class="action" type="submit" id="playBtn">Play</button>
     </form>
 
+    <label class="auto-row" for="autoSim" title="When a song ends, queue a similar track based on the last one played">
+      <input type="checkbox" id="autoSim">
+      <span class="auto-track"><span class="auto-knob"></span></span>
+      <span class="auto-label">Autoplay similar ♥</span>
+    </label>
+
     <audio id="player" controls preload="none"></audio>
   </section>
 
@@ -361,9 +412,11 @@ const playForm = document.getElementById('playForm');
 const songInput = document.getElementById('songInput');
 const playBtn = document.getElementById('playBtn');
 const player = document.getElementById('player');
+const autoSim = document.getElementById('autoSim');
 
 let pollTimer = null;
 let lastReadyQuery = null;
+let currentTitle = null;
 
 function syncBgVideo(){
   if(!bgVideo.src || !isFinite(bgVideo.duration) || !player.duration) return;
@@ -431,6 +484,7 @@ async function pollStatus(){
 
     if(data.status === 'ready' && data.title !== lastReadyQuery){
       lastReadyQuery = data.title;
+      currentTitle = data.title;
       player.src = '/stream/now.mp3?t=' + Date.now();
       player.load();
       player.play().catch(()=>{ /* autoplay may be blocked, that's fine */ });
@@ -445,10 +499,7 @@ async function pollStatus(){
   }
 }
 
-playForm.addEventListener('submit', async (e)=>{
-  e.preventDefault();
-  const song = songInput.value.trim();
-  if(!song) return;
+async function queueSong(song){
   playBtn.disabled = true;
   clearTimeout(pollTimer);
   setStatus('downloading', null, null, song);
@@ -462,13 +513,39 @@ playForm.addEventListener('submit', async (e)=>{
       const err = await res.json().catch(()=>({error:'Request failed'}));
       setStatus('error', null, err.error, song);
       playBtn.disabled = false;
-      return;
+      return false;
     }
     pollStatus();
+    return true;
   }catch(err){
     setStatus('error', null, 'Could not reach the server', song);
     playBtn.disabled = false;
+    return false;
   }
+}
+
+async function queueSimilar(){
+  try{
+    const res = await fetch('/api/next', {method:'POST'});
+    if(!res.ok){
+      const err = await res.json().catch(()=>({error:'Could not pick a similar song'}));
+      autoSim.checked = false;
+      setStatus('error', null, err.error, null);
+      return;
+    }
+    const data = await res.json();
+    npNow.textContent = 'similar to ' + (data.based_on || 'last song');
+    pollStatus();
+  }catch(e){
+    setStatus('error', null, 'Could not reach the server', null);
+  }
+}
+
+playForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const song = songInput.value.trim();
+  if(!song) return;
+  queueSong(song);
 });
 
 dialBtn.addEventListener('click', ()=>{
@@ -493,6 +570,7 @@ player.addEventListener('ended', ()=>{
   eq.classList.remove('playing');
   npNow.textContent = 'ended';
   bgVideo.pause();
+  if(autoSim.checked) queueSimilar();
 });
 player.addEventListener('ratechange', ()=>{ bgVideo.playbackRate = player.playbackRate; });
 
