@@ -1,15 +1,16 @@
 # Dial — personal jukebox
 
-A self-hosted web UI around your existing `yt-dlp` + `ffmpeg` setup. Type a song name, and it downloads the audio to `~/stream/now.mp3` (the same file your `musicstream.service` already streams) and plays it inline in the browser — no SSH, no VLC.
+A self-hosted web UI around your existing `yt-dlp` + `ffmpeg` setup. Type a song name, and it downloads it into `~/stream/` (the same folder your `musicstream.service` already uses), extracts the audio, and plays it inline in the browser — no SSH, no VLC.
 
 ![screenshot of the app](image.png)
 
 ## Features
 
-- **Type a song, it plays** — searches YouTube, downloads best audio via `yt-dlp`, converts to MP3 with ffmpeg, and autoplays in the page.
+- **Type a song, it plays** — searches YouTube, downloads via `yt-dlp`, extracts MP3 audio with ffmpeg, and autoplays in the page.
+- **Cover art & ambient video** — the video thumbnail becomes the cover art, and the downloaded video plays muted as a dimmed fullscreen backdrop, kept in sync with playback.
 - **Live status dial** — the signature ring animates while fetching, then flips to a play button when the track is ready.
-- **Channel watch** — paste a YouTube channel ID and check its RSS feed for new uploads on demand, right from the UI.
-- **Tailnet only** — served over your Tailscale network; nothing leaves the tailnet.
+- **Play history** — recent plays are logged to `history.json`.
+- **Reachable anywhere** — served on the tailnet at `http://<box-ip>:8080`, and exposed to the internet at [https://dial.vivrz.me](https://dial.vivrz.me) through a Cloudflare Tunnel (no open ports).
 
 ## Requirements
 
@@ -31,23 +32,38 @@ Then open `http://<box-ip>:8080` from any device on your network.
 
 For a permanent install that survives reboots and logouts, see [SETUP.md](SETUP.md) — it covers the systemd service and firewall steps.
 
+## Public URL
+
+The jukebox is also reachable from anywhere at **[https://dial.vivrz.me](https://dial.vivrz.me)**:
+
+- The domain `vivrz.me` is registered through **Namecheap**, with DNS hosted on **Cloudflare**.
+- A named Cloudflare Tunnel (`dial`) forwards the public hostname to the local Flask server:
+
+  ```bash
+  cloudflared tunnel run dial
+  ```
+
+  The tunnel config maps `dial.vivrz.me` → `http://localhost:8080`, so no firewall ports need to be opened — outbound-only, traffic is proxied through Cloudflare.
+
 ## How it works
 
-- `app.py` runs a small Flask server with three endpoints:
-  - `POST /api/play` — kicks off a background `yt-dlp` download for a search query.
+- `app.py` runs a small Flask server with these endpoints:
+  - `POST /api/play` — kicks off a background `yt-dlp` download for a search query (low-res video ≤360p + thumbnail, retried up to 5×), then ffmpeg extracts the MP3.
   - `GET /api/status` — the UI polls this to track download progress.
-  - `GET /stream/now.mp3` — streams the downloaded track with conditional requests.
-  - `POST /api/channel/check` — fetches a channel's YouTube RSS feed and reports the latest video.
+  - `GET /stream/now.mp3` — streams the extracted audio with conditional requests.
+  - `GET /stream/now.jpg` — the video thumbnail, used as cover art.
+  - `GET /stream/now.mp4` — the downloaded video, used as the ambient backdrop.
 - `static/index.html` is the single-page UI (vanilla JS, no build step).
 
 ## API
 
-| Method | Endpoint                 | Description                                          |
-| ------ | ------------------------ | ---------------------------------------------------- |
-| POST   | `/api/play`              | `{"song": "Fleetwood Mac — Dreams"}` starts a download |
-| GET    | `/api/status`            | `{"status": "idle\|downloading\|ready\|error", ...}` |
-| GET    | `/stream/now.mp3`        | Streams the current track (404 if none)              |
-| POST   | `/api/channel/check`     | `{"channel_id": "UC…"}` checks for new uploads        |
+| Method | Endpoint            | Description                                            |
+| ------ | ------------------- | ------------------------------------------------------ |
+| POST   | `/api/play`         | `{"song": "Fleetwood Mac — Dreams"}` starts a download |
+| GET    | `/api/status`       | `{"status": "idle\|downloading\|ready\|error", ...}`   |
+| GET    | `/stream/now.mp3`   | Streams the current track's audio (404 if none)        |
+| GET    | `/stream/now.jpg`   | Current track's thumbnail / cover art                  |
+| GET    | `/stream/now.mp4`   | Current track's video (ambient backdrop)               |
 
 ## License
 
